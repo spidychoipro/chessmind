@@ -1,0 +1,25 @@
+# 의존성 / 빌드 산출물
+node_modules/
+dist/
+build/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# 로컬 엔진 바이너리 / 모델 가중치 (용량 큼, 레포에 안 올림)
+engines/
+models/
+*.nnue
+*.pb.gz
+
+# 환경 변수 / 로컬 설정
+.env
+.env.local
+*.local
+
+# 에디터 / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
