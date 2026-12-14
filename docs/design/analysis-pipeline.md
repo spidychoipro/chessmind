@@ -141,6 +141,75 @@ PGN을 파싱해서 ply마다 아래를 미리 계산해둔다.
 - 슬롯 추출은 작은 모델, 서술은 큰 모델로 나눠서 총 시간 단축
 - `/analyze 47` 같은 슬래시 커맨드는 LLM 단계를 아예 건너뜀
 
+## 엔진은 누가 호출하나 — 모델이 아니라 앱이다
+
+가장 많이 나오는 오해: "모델이 Stockfish한테 분석을 보낸다". 아니다. **엔진 프로세스를 띄우고 UCI 명령을 보내는 건 앱 코드다.** 툴콜링을 지원하는 모델도 마찬가지다. 툴콜은 "이 함수를 이 인자로 불러줘"라는 **요청서를 구조화해서 뱉는 기능**이고, 그 요청서를 받아 실제로 실행하는 주체는 항상 클라이언트(앱)다.
+
+그래서 툴콜링이 없는 모델이어도 경로는 똑같이 성립한다. 요청서를 API가 포장해주느냐, 우리가 스키마로 강제해서 직접 받아내느냐의 차이뿐.
+
+```
+[1] 앱 → 모델      시스템 프롬프트(JSON 스키마) + 사용자 문장 + 수 목록
+[2] 모델 → 앱      {"tool":"analyze_ply","ply":47,"compare_to":["bishop"]}   ← 글자일 뿐, 실행 아님
+[3] 앱             JSON 파싱 + 검증 (목록에 있는 수인가, 대안이 합법수인가)
+[4] 앱 → 엔진      Stockfish 프로세스에 position / go depth 22 전송   ← 여기서 실제 실행
+[5] 엔진 → 앱      info depth 22 ... score cp 120 pv Rxc3 ...
+[6] 앱 → 모델      "엔진 결과: Rxc3 +1.2, Bxg3 +2.8. 이 수치만 근거로 사용자에게 답해"
+[7] 모델 → 앱      문장
+[8] 앱 → 사용자    스트리밍 출력
+```
+
+핵심은 **모델이 상태를 안 들고 있다는 것.** [2]에서 끝나고, 엔진 결과는 [6]에서 새 추론 호출로 다시 넣어줘야 한다. 네이티브 툴콜링도 정확히 같은 루프다(툴 호출 → 결과 반환 → 다시 호출). API가 감싸줄 뿐 단계 수는 같다.
+
+### 코드로 보면
+
+```python
+# 1차 호출: 모델에게 '요청서'만 받는다
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tool": {"type": "string", "enum": ["analyze_ply", "none"]},
+        "ply": {"type": "integer"},
+        "compare_to": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["tool"],
+}
+
+def route(model, user_text, plies):
+    r = ollama.chat(
+        model=model,
+        messages=[
+            {"role": "system", "content":
+             "너는 라우터다. 분석은 하지 않는다. 아래 수 목록에서 사용자가 말한 수를 골라 JSON만 출력한다."},
+            {"role": "user", "content": user_text + "\n\n수 목록:\n" + plies_text(plies)},
+        ],
+        format=SCHEMA,               # ← 문법 수준 강제. 깨진 JSON이 안 나옴
+        options={"temperature": 0},
+    )
+    return json.loads(r.message.content)   # {"tool": "analyze_ply", "ply": 47, ...}
+
+# 2) 검증은 코드가
+req = route(model, user_text, plies)
+ply = resolve(req, plies)        # 목록에 없거나 불법이면 None → 되묻기
+
+# 3) 엔진 호출은 코드가 (모델 개입 없음)
+with chess.engine.SimpleEngine.popen_uci("stockfish") as eng:
+    board = chess.Board(plies[ply].fen_before)
+    results = {mv: eng.analyse(board, chess.engine.Limit(depth=22), multipv=3) ...}
+
+# 4) 2차 호출: 문장만 만들게
+answer = narrate(model, user_text, results)
+```
+
+### 그리고: 모델이 아예 필요 없는 경로도 있다
+
+"이 PGN 분석해줘"처럼 의도가 명확하면 LLM을 거칠 이유가 없다.
+
+- `PGN + "분석해줘"` → 코드가 바로 전 수를 엔진에 돌림 (결정론)
+- `/analyze 47` → ply 번호까지 사용자가 줬으니 바로 엔진
+- 모델은 "이거 왜 나빠?", "비숍 먹었어야 했나?" 같은 **모호한 질문**에서만 등장
+
+즉 "툴콜링 없는 모델로 어떻게 엔진을 부르냐"의 답은 **"부르는 건 모델이 아니라 앱이니까 애초에 문제가 아니다"**. 모델에게 필요한 능력은 엔진 호출이 아니라, 수 목록에서 하나를 고르고 JSON을 뱉는 것뿐이다.
+
 ## 결론
 
 툴 호출은 필수가 아니다. 필요한 건 세 가지다.
