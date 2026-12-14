@@ -72,6 +72,7 @@ Stockfish와 Maia를 **설치할 때 사용자가 고르는** 구조. 둘 다 UC
 - [이미지 입력 검토](docs/research/vision-input.md) — 체스판 인식에 VLM을 안 쓰는 이유
 - [분석 파이프라인](docs/design/analysis-pipeline.md) — 자연어 + PGN → 엔진 분석까지의 4단계 설계
 - [PGN → 엔진 → LLM 데이터 흐름](docs/design/engine-io.md) — UCI 프로토콜 전문, 파싱, 결과를 모델에 넣는 방법
+- [프롬프트 세트](prompts/README.md) — 시스템 프롬프트 4종, 라우터 스키마, 수치 검증 규칙
 
 ## 스택 (잠정)
 
