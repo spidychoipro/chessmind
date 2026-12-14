@@ -70,6 +70,7 @@ Stockfish와 Maia를 **설치할 때 사용자가 고르는** 구조. 둘 다 UC
 - [로컬 모델 실행 가능성 조사](docs/research/local-model-feasibility.md) — 이 하드웨어에서 어디까지 되는지, 툴콜링 없는 모델 우회법
 - [이미지 입력 검토](docs/research/vision-input.md) — 체스판 인식에 VLM을 안 쓰는 이유
 - [분석 파이프라인](docs/design/analysis-pipeline.md) — 자연어 + PGN → 엔진 분석까지의 4단계 설계
+- [PGN → 엔진 → LLM 데이터 흐름](docs/design/engine-io.md) — UCI 프로토콜 전문, 파싱, 결과를 모델에 넣는 방법
 
 ## 스택 (잠정)
 
